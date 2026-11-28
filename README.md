@@ -47,8 +47,9 @@ pip install -e ".[download,dev]"   # [download] adds herbie/xarray/cfgrib, neede
 python -m pytest -q
 ```
 
-Data are fetched from the public NOAA HRRR archive on AWS through
-[Herbie](https://herbie.readthedocs.io). Archive start: **2014-09-30**.
+Data are fetched from the public NOAA HRRR archive through
+[Herbie](https://herbie.readthedocs.io): AWS first, other mirrors for files it lacks or fails to
+deliver. Archive start: **2014-09-30**.
 
 ---
 
@@ -143,7 +144,7 @@ python studies/gtyc_hyc_2028/build_report.py
 
 Paths default to `studies/gtyc_hyc_2028/`; override with `HRRR_WIND_OUT` (output and cache
 directory) and `HRRR_WIND_BUOY_DIR`. The committed `cache_*.npz` files contain the gridded
-wind around each club, so steps 2–5 reproduce the study with no downloads, and **changing a
+wind around each club (`u`/`v` as HRRR provides them, relative to the model grid), so steps 2–5 reproduce the study with no downloads, and **changing a
 sample point needs no re-download** as long as it stays inside the cached box.
 
 See `studies/gtyc_hyc_2028/NOTES.md` for the decisions, bugs, and lessons from that study.
@@ -156,8 +157,11 @@ See `studies/gtyc_hyc_2028/NOTES.md` for the decisions, bugs, and lessons from t
   1.3–1.7 kt for racing hours at the two study venues) and under-produces heavy air. The
   study reports raw HRRR and a bias-adjusted range; treat the adjustment as an estimate.
 - **Narrow water is poorly resolved.** Grand Traverse Bay's West Arm is 1–2 grid cells wide.
-- **Wind direction** is meteorological (the angle the wind blows *from*); the dominant
-  direction is the circular mean of hourly unit vectors; steadiness R is its length.
+- **Wind direction** is meteorological (the angle the wind blows *from*, degrees true); the
+  dominant direction is the circular mean of hourly unit vectors; steadiness R is its length.
+  HRRR gives U/V relative to its model grid, which is turned from true north (about 7–9° at the
+  preset venues, up to about 16° on the east and west coasts), so they are rotated before
+  direction is computed. Results made before this correction are marked out of date in the web app.
 - **Missing hours are archive gaps**, not code errors. In the study, all gaps were in
   2015–2018 (September 2016 had 24% missing); 2019–2025 are complete. Every run reports
   expected vs retrieved hours.

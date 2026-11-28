@@ -216,6 +216,40 @@ def normalize_lon(lon):
     return ((np.asarray(lon) + 180.0) % 360.0) - 180.0
 
 
+# The HRRR CONUS grid is Lambert conformal, and its U and V follow the grid axes, not true east
+# and north. Grid north equals true north only on the orientation longitude.
+HRRR_ORIENTATION_LON = -97.5
+HRRR_TANGENT_LAT = 38.5
+
+
+def grid_rotation_deg(lon):
+    """Degrees that HRRR grid north points clockwise (east) of true north at longitude `lon`
+    (either -180..180 or 0..360)."""
+    lon = (lon + 180.0) % 360.0 - 180.0
+    return (lon - HRRR_ORIENTATION_LON) * math.sin(math.radians(HRRR_TANGENT_LAT))
+
+
+def to_earth_relative(u, v, lon):
+    """Rotate HRRR grid-relative u/v to true east/north. Speed is unchanged.
+
+    `lon` is each grid cell's longitude and must broadcast against u and v (numpy or xarray).
+    """
+    a = np.radians(grid_rotation_deg(lon))
+    return np.cos(a) * u + np.sin(a) * v, -np.sin(a) * u + np.cos(a) * v
+
+
+def source_kwargs(source):
+    """Herbie arguments that try `source` first and fall back to the other mirrors.
+
+    Herbie selects mirrors with `priority`; it silently ignores a `source=` argument. For "aws"
+    nothing is passed, which is Herbie's own order (AWS first). Azure is not a fallback here:
+    Herbie reaches it through a rate-limited signing service whose errors stop the search.
+    """
+    if source == "aws":
+        return {}
+    return {"priority": [source] + [s for s in ("aws", "google", "nomads") if s != source]}
+
+
 def build_water_box_mask(ref_ds, bbox, land_da=None):
     """
     Boolean (y, x) mask: True where a grid cell is inside `bbox`
@@ -236,8 +270,8 @@ def load_water_mask_inputs(ref_time, model, source, bbox):
     n_box counts all cells in the bbox, n_water counts the cells kept.
     """
     from herbie import Herbie     # optional dependency (pip install ".[download]")
-    H = Herbie(ref_time, model=model, product="sfc", fxx=0, source=source)
-    ds = H.xarray(":LAND:surface:")
+    H = Herbie(ref_time, model=model, product="sfc", fxx=0, **source_kwargs(source))
+    ds = H.xarray(":LAND:surface:", overwrite=True)    # never reuse a partly downloaded file
     ds = ds[0] if isinstance(ds, list) else ds
     land_name = "lsm" if "lsm" in ds else "landn" if "landn" in ds else list(ds.data_vars)[0]
     land_da = ds[land_name]
@@ -253,15 +287,18 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
     water grid cells inside a small box around the sample point.
 
     Returns (df, report):
-      df     - DataFrame with columns DF_COLUMNS, one row per valid_time
-      report - dict(expected, retrieved, missing [ISO strings], n_box_cells, n_water_cells)
+      df     - DataFrame with columns DF_COLUMNS, one row per valid_time; u10/v10 are relative
+               to true east/north
+      report - dict(expected, retrieved, missing [ISO strings], n_box_cells, n_water_cells,
+               sources [mirrors the data came from])
     """
     search_string = SEARCH_WIND_GUST if include_gust else SEARCH_WIND
     bbox = nm_radius_to_bbox(point_info["sample_lat"], point_info["sample_lon"], radius_nm)
 
     report = {"expected": len(date_range), "retrieved": 0, "missing": [],
-              "n_box_cells": 0, "n_water_cells": 0}
+              "n_box_cells": 0, "n_water_cells": 0, "sources": []}
     records = []
+    used_sources = set()
 
     # Water mask built once from the first timestamp (grid is static)
     try:
@@ -299,8 +336,8 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
                 model=model,
                 product="sfc",
                 fxx=[0],
-                source=source,
-                max_threads=max_threads
+                max_threads=max_threads,
+                **source_kwargs(source)
             )
 
             existing = FH.file_exists
@@ -311,7 +348,7 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
 
             # xarray() pulls cloud-filtered subsets and opens them directly -
             # avoids writing GRIB2 to disk at all for this use case.
-            ds = FH.xarray(search_string, max_threads=max_threads)
+            ds = FH.xarray(search_string, max_threads=max_threads, overwrite=True)
 
         except Exception as e:
             logger.error(f"Batch {batch_num + 1} failed: {e}")
@@ -338,6 +375,9 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
             v = merged["v10"] if "v10" in merged else merged["VGRD"]
             spatial = [d for d in u.dims if d in ("y", "x")]
             water = xr_mask(mask, u, spatial)
+
+            if model == "hrrr":     # GFS is on a lat/lon grid and already earth-relative
+                u, v = to_earth_relative(u, v, merged["longitude"])
 
             u_mean = u.where(water).mean(dim=spatial)
             v_mean = v.where(water).mean(dim=spatial)
@@ -373,6 +413,7 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
                     "wind_dir_from": wind_dir_from,
                     "gust_ms": gg,
                 })
+            used_sources |= {str(H.grib_source) for H in existing}
 
         except Exception as e:
             logger.error(f"Failed to extract point data for batch {batch_num + 1}: {e}")
@@ -390,6 +431,7 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
 
     got = set(pd.to_datetime(df["valid_time"]))
     report["retrieved"] = len(df)
+    report["sources"] = sorted(used_sources)
     report["missing"] = [t.isoformat() for t in date_range if t not in got]
     if report["missing"]:
         logger.warning(f"{len(report['missing'])}/{report['expected']} timestamps missing")
@@ -696,8 +738,8 @@ def main():
     parser.add_argument("--freq", default="1h", choices=["1h", "3h", "6h"],
                         help="Time frequency")
     parser.add_argument("--model", default="hrrr", choices=["hrrr", "gfs"], help="Model to use")
-    parser.add_argument("--source", default="aws",
-                        choices=["aws", "google", "azure", "nomads"], help="Data source")
+    parser.add_argument("--source", default="aws", choices=["aws", "google", "nomads"],
+                        help="Mirror to try first; others are used for files it lacks")
     parser.add_argument("--max-threads", type=int, default=50, help="Max download threads")
     parser.add_argument("--batch-size", type=int, default=168,
                         help="Hours per batch (0=all at once)")
@@ -814,7 +856,8 @@ def main():
     else:
         hour_str = ""
     title = f"{point_info['name']}\n{year_label}  {window_str}{hour_str}  (n={len(df_core)})"
-    source_label = f"{args.model.upper()} (NOAA) via {args.source.upper()}"
+    used = sorted({s for r in reports.values() for s in r["sources"]})
+    source_label = f"{args.model.upper()} (NOAA) via {', '.join(used).upper()}"
     make_summary_figure(df_core, stats, title, str(plot_path), source_label=source_label)
     logger.info(f"Summary figure saved: {plot_path}")
 

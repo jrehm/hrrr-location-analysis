@@ -4,6 +4,7 @@ import json
 import matplotlib.pyplot as plt
 
 from hrrr_wind import plots
+from hrrr_wind.config import WIND_FRAME
 
 
 def _save(fig, path, **kw):
@@ -14,7 +15,8 @@ def _save(fig, path, **kw):
 def write_analysis(study, res):
     out = study.out_dir
     out.mkdir(parents=True, exist_ok=True)
-    (out / "analysis_state.json").write_text(json.dumps({"fingerprint": study.fingerprint()}))
+    (out / "analysis_state.json").write_text(
+        json.dumps({"fingerprint": study.fingerprint(), "wind_frame": WIND_FRAME}))
     res.summary.to_csv(out / "summary_stats.csv", index=False)
     res.per_year.to_csv(out / "per_year_stats.csv", index=False)
     res.quality.to_csv(out / "data_quality.csv", index=False)

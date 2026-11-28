@@ -7,6 +7,8 @@
 **Data:** NOAA HRRR 3 km analysis (F00), 10 m wind, water cells only; checked against NDBC buoys 45020 and 45163
 
 > **Revised 20 Oct 2026.** The first version measured GTYC's bearing and distance from a club position about 1.9 nm too far south (44.7481 N, 85.6358 W). The satellite-confirmed position is 44.78034 N, 85.63852 W (HYC's was already correct to within 10 m). The GTYC sample point moved north by the same amount and all GTYC figures were recomputed from the same cached data. Conclusions are unchanged; GTYC's mean rose 0.1 kt (6.3 to 6.4). The earlier outputs are kept in `superseded_gtyc_old_coords/`.
+>
+> **Corrected 28 Nov 2026.** HRRR gives wind relative to its model grid, and earlier versions computed directions without turning them to true north (about 7° low at GTYC, 9° at HYC). The direction statements and direction errors below are corrected. Speed results are essentially unchanged.
 
 ---
 
@@ -61,7 +63,7 @@ Intervals are 95% year-resampling CIs.
 | Wind from N / E / S / W quadrant | 37 / 18 / 28 / 17% | 39 / 11 / 22 / 29% | 40 / 14 / 27 / 19% |
 | Direction steadiness R (0 = variable) | 0.11 | 0.21 | 0.14 |
 
-Wind direction is highly variable at both venues (R ≈ 0.1–0.2). The most common quadrant is north (37–40%) in every window, with HYC in September showing more westerly flow (29%).
+Wind direction is highly variable at both venues (R ≈ 0.1–0.2). The most common quadrant is north (33–34%) in every window, although in September at HYC westerly flow is about as frequent (33%).
 
 **Robustness to the ±3-day buffer window:** GTYC 6.9 kt (6.4–7.4); HYC Sept 8.7 (8.0–9.5); HYC June 9.0 (8.5–9.4). Conclusions do not change.
 
@@ -123,14 +125,14 @@ Buoy winds are scaled to 10 m with a neutral log profile (roughly ×1.15). The r
 | Correlation of hourly speeds | 0.64–0.67 | 0.79–0.80 |
 | RMSE, log-adjusted (kt) | 3.8–3.9 | 3.4 |
 | HRRR in same speed bin as buoy | 68% | 72–73% |
-| Direction bias / mean abs. error | −15° / 32° | −10° / 20° |
+| Direction bias / mean abs. error | −9° / 31° | −2° / 18° |
 
 | Racing hours: share in bin | Buoy (10 m-adj.) | HRRR at buoy |
 |---|---|---|
 | GTYC < 5 / 5–15 / ≥15 kt | 24.5 / 66.7 / 8.9% | 30–31 / 67–68 / 1.7–2.0% |
 | HYC < 5 / 5–15 / ≥15 kt | 14.9 / 66.6 / 18.4% | 19–20 / 70 / 10% |
 
-**Reading:** HRRR gets the timing of wind changes right (HYC especially) but runs low, is too light-air-heavy, and almost never produces the heavy-air events the buoys record. Directions are rotated by 10–15° on average. GTYC's correlation is the weaker of the two, consistent with a narrow bay that a 3 km grid represents with only a few water cells.
+**Reading:** HRRR gets the timing of wind changes right (HYC especially) but runs low, is too light-air-heavy, and almost never produces the heavy-air events the buoys record. HRRR wind direction averages about 9° counter-clockwise of the buoy at GTYC and within 2° of it at HYC. GTYC's correlation is the weaker of the two, consistent with a narrow bay that a 3 km grid represents with only a few water cells.
 
 ---
 

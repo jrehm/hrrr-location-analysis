@@ -1,3 +1,5 @@
+import sys
+import types
 from datetime import datetime
 
 import numpy as np
@@ -69,3 +71,49 @@ def test_compute_stats_circular_mean_wraps_north():
     d = st["dominant_direction_deg"]
     assert min(d, 360 - d) < 1e-6
     assert st["direction_steadiness_R"] > 0.98
+
+
+def test_source_is_selected_with_priority():
+    assert clim.source_kwargs("aws") == {}                  # Herbie's own order already starts with AWS
+    assert clim.source_kwargs("google") == {"priority": ["google", "aws", "nomads"]}
+    assert clim.source_kwargs("nomads") == {"priority": ["nomads", "aws", "google"]}
+
+
+@pytest.mark.parametrize("model", ["hrrr", "gfs"])
+def test_extract_point_series_direction_and_source(monkeypatch, model):
+    xr = pytest.importorskip("xarray")
+    seen = {}
+    times = pd.date_range("2024-09-08", periods=2, freq="1h")
+    coords = {"latitude": (("y", "x"), np.full((2, 2), 44.0)),
+              "longitude": (("y", "x"), np.full((2, 2), -85.0) % 360)}
+
+    class FakeHerbie:
+        def __init__(self, ref_time, **kwargs):
+            seen["mask"] = kwargs
+
+        def xarray(self, search, **kwargs):
+            return xr.Dataset({"lsm": (("y", "x"), np.zeros((2, 2)))}, coords=coords)
+
+    class FakeFastHerbie:
+        file_exists = [types.SimpleNamespace(grib_source="aws"), types.SimpleNamespace(grib_source="google")]
+
+        def __init__(self, dates, **kwargs):
+            seen["batch"] = kwargs
+
+        def xarray(self, search, **kwargs):
+            seen["read"] = kwargs
+            shape = (2, 2, 2)
+            return xr.Dataset({"u10": (("time", "y", "x"), np.zeros(shape)),
+                               "v10": (("time", "y", "x"), np.full(shape, -5.0))},
+                              coords={**coords, "valid_time": ("time", times)})
+
+    monkeypatch.setitem(sys.modules, "herbie",
+                        types.SimpleNamespace(Herbie=FakeHerbie, FastHerbie=FakeFastHerbie))
+    df, report = clim.extract_point_series(times, {"sample_lat": 44.0, "sample_lon": -85.0}, 4.0, model,
+                                           "google", False, 2, 0, None)
+    expected = clim.grid_rotation_deg(-85.0) if model == "hrrr" else 0.0     # GFS is already earth-relative
+    assert np.allclose(df["wind_dir_from"], expected) and np.allclose(df["wind_speed_ms"], 5.0)
+    for kwargs in (seen["mask"], seen["batch"]):
+        assert kwargs["priority"][0] == "google" and "source" not in kwargs
+    assert seen["read"]["overwrite"] is True
+    assert report["sources"] == ["aws", "google"]

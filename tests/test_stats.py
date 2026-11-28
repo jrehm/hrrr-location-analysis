@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from hrrr_wind import stats, validation
+from hrrr_wind import climatology as clim
 from hrrr_wind.cache import box_series
 from hrrr_wind.config import load_study
 
@@ -46,6 +47,32 @@ def test_box_series_water_only_and_nearest():
     df, n = box_series(cache, 44.0, -85.0, 4.0)
     assert n == 1 and df["spd_kt"].iloc[0] == pytest.approx(6 * 1.9438445)
     assert box_series(dict(cache, land=np.ones((1, 2))), 44.0, -85.0, 4.0)[0] is None
+
+
+def test_grid_rotation_matches_bearings_measured_with_wgrib2():
+    # grid north measured on a Great Lakes crop with `wgrib2 -ijlat`
+    for lon, measured in ((-87.6, 6.2), (-83.9, 8.5), (-81.7, 9.8)):
+        assert clim.grid_rotation_deg(lon) == pytest.approx(measured, abs=0.1)
+        assert clim.grid_rotation_deg(lon + 360) == pytest.approx(clim.grid_rotation_deg(lon))
+    assert clim.grid_rotation_deg(-97.5) == 0
+
+
+def test_to_earth_relative_turns_east_of_the_orientation_longitude_clockwise():
+    lon = np.array([-85.0, -97.5, -110.0])
+    u, v = clim.to_earth_relative(np.zeros(3), np.full(3, -5.0), lon)     # from grid north
+    direction = np.degrees(np.arctan2(-u, -v)) % 360
+    assert np.allclose(direction, clim.grid_rotation_deg(lon) % 360)
+    assert 7.5 < direction[0] < 8.0 and direction[2] > 352
+    assert np.allclose(np.hypot(u, v), 5.0)
+
+
+def test_box_series_direction_is_relative_to_true_north():
+    cache = {"lat": np.array([[44.0]]), "lon": np.array([[-85.0]]), "land": np.array([[0.0]]),
+             "u": np.zeros((1, 1, 1), "float32"), "v": np.full((1, 1, 1), -5.0, "float32"),
+             "time": np.array(["2020-09-08T14"], dtype="datetime64[ns]")}
+    df, _ = box_series(cache, 44.0, -85.0, 4.0)
+    assert df["dir"].iloc[0] == pytest.approx(clim.grid_rotation_deg(-85.0))
+    assert df["spd_kt"].iloc[0] == pytest.approx(5 * 1.9438445)
 
 
 def test_quantile_map_and_height_factor():

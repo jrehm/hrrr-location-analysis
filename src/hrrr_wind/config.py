@@ -28,6 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 STUDIES_DIR = Path(os.environ.get("HRRR_WIND_STUDIES", REPO_ROOT / "studies"))
 DEFAULT_STUDY = STUDIES_DIR / "gtyc_hyc_2028" / "study.toml"
 LOCKED_STUDIES = frozenset({"gtyc_hyc_2028"})   # reference study: never rewritten (copy it to extend)
+WIND_FRAME = "earth"    # wind directions are relative to true north; results without this predate that
 
 FIRST_YEAR = 2015              # HRRR archive starts 2014-09-30
 MAX_YEARS, MAX_WINDOW_DAYS = 15, 45
@@ -191,17 +192,15 @@ class Study:
             found |= cache_years(self.out_dir, w.venue, t)
         return found
 
-    def fingerprint(self, buoys=None):
+    def fingerprint(self):
         """Hash of everything that changes the analysis (not the study's display name, and not the
-        buoys, which only affect validation). Passing a buoy list reproduces the hash older results carry."""
+        buoys, which only affect validation)."""
         parts = (self.years, self.race_start, self.race_end, self.utc_offset, self.tz_abbr,
                  self.bootstrap_draws, self.seed, self.sens_offshore_nm, self.sens_radius_nm,
                  list(self.venues.values()), self.windows, self.pairs)
         zones = [(v.key, v.utc_offset, v.tz_abbr) for v in self.venues.values() if v.utc_offset is not None]
         if zones:                       # only when set, so studies without per-venue zones keep their old hash
             parts += (zones,)
-        if buoys is not None:
-            parts += (list(buoys),)
         return hashlib.sha256(repr(parts).encode()).hexdigest()
 
     def buoy_files(self, venue):
