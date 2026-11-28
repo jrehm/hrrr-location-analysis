@@ -24,9 +24,9 @@ from pydantic import BaseModel, Field
 
 from hrrr_wind import __version__, ndbc, trash
 from hrrr_wind.cache import box_cells, load_cache
-from hrrr_wind.config import (_years_of, FIRST_YEAR, LOCKED_STUDIES, SLUG_RE, STUDIES_DIR, DefinitionError, buoy_caches, cache_plan,
-                              cache_years, derive_season, load_study, set_years, study_dict, validate_definition, window_tag,
-                              write_study)
+from hrrr_wind.config import (_years_of, FIRST_YEAR, LOCKED_STUDIES, SLUG_RE, STUDIES_DIR, WIND_FRAME,
+                              DefinitionError, buoy_caches, cache_plan, cache_years, derive_season, load_study,
+                              set_years, study_dict, validate_definition, window_tag, write_study)
 from hrrr_wind.climatology import project_point
 from hrrr_wind.jobs import JobConflict, JobError, JobManager
 from hrrr_wind.stats import load_series, summarize, windrose_table
@@ -91,19 +91,16 @@ def window_for(study, venue, season):
 FILES_PER_SECOND = 1.9                  # observed download rate, for estimates only
 
 
-def is_stale(sid, s, summary):
-    """Results older than the study's definition. Uses the fingerprint stored with the results (so a
-    rename does not count); older outputs without one fall back to comparing file times."""
-    state = s.out_dir / "analysis_state.json"
+def is_stale(s, summary):
+    """Results that no longer match the study's definition (a rename does not count), or that were
+    computed before wind directions were corrected to true north."""
     if "pct_5_20" not in summary.read_text().split("\n", 1)[0]:
         return True                     # written before the 5-20 kt sweet spot: columns are missing
-    if state.exists():
-        try:
-            return json.loads(state.read_text()).get("fingerprint") not in (s.fingerprint(), s.fingerprint(buoys=[]),
-                                                                         s.fingerprint(buoys=s.buoys.values()))
-        except ValueError:
-            return True
-    return study_paths()[sid].stat().st_mtime > summary.stat().st_mtime
+    try:
+        state = json.loads((s.out_dir / "analysis_state.json").read_text())
+    except (OSError, ValueError):
+        return True                     # no record of how they were computed: older results
+    return state.get("wind_frame") != WIND_FRAME or state.get("fingerprint") != s.fingerprint()
 
 
 def study_status(sid, s):
@@ -125,7 +122,7 @@ def study_status(sid, s):
         state = "partial" if have_any else "no_data"
     elif not summary.exists():
         state = "no_results"
-    elif sid not in LOCKED_STUDIES and is_stale(sid, s, summary):
+    elif sid not in LOCKED_STUDIES and is_stale(s, summary):
         state = "stale"
     else:
         state = "ready"
@@ -513,14 +510,6 @@ def add_venue(sid: str, req: NewVenue):
     return study_meta(sid)
 
 
-def baseline_state(sid, study):
-    """Results made before fingerprints existed: record the pre-edit fingerprint, so an edit that does not
-    change the analysis (a rename) does not make them look out of date."""
-    summary, state = study.out_dir / "summary_stats.csv", study.out_dir / "analysis_state.json"
-    if summary.exists() and not state.exists() and not is_stale(sid, study, summary):
-        state.write_text(json.dumps({"fingerprint": study.fingerprint()}))
-
-
 def edit_study(sid, mutate):
     """Apply an edit to a study's study.toml (validated, backed up); refused when read-only, locked or busy."""
     require_writable()
@@ -531,7 +520,6 @@ def edit_study(sid, mutate):
     if busy and busy.study_id == sid:
         raise HTTPException(409, "a job is running for this study; wait for it or cancel it first")
     path = study_paths()[sid]
-    baseline_state(sid, study)
     try:
         d = study_dict(path)
         mutate(d, study)

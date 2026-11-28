@@ -2,6 +2,9 @@
 
 ``build_cache`` is the only code that touches the network. Everything else in the package
 works from the ``cache_<venue>_<tag>.npz`` files it writes.
+
+Cached u/v are stored as HRRR provides them, relative to the model grid. ``box_series`` rotates
+them to true east/north, so read wind through it rather than from the arrays directly.
 """
 import gc
 from concurrent.futures import ThreadPoolExecutor
@@ -41,21 +44,37 @@ class MemoryLimitExceeded(RuntimeError):
 NET_TIMEOUT_S = 45            # no socket may wait longer than this (a dead link must not hang a run)
 CHUNK_ATTEMPTS = 3            # tries per chunk before the failure counts as a network problem
 RETRY_PAUSE_S = (5, 20)       # pauses between those tries
+CHUNK_MIRRORS = ("aws", "google")           # tried first on successive chunk attempts
+HOUR_MIRRORS = ("aws", "google", "azure")   # each tried alone for an hour still missing
+# Azure is left out of chunks: its signing service is rate limited and fails for many files at once.
 
 
 class NetworkTrouble(RuntimeError):
     """Downloads kept failing with errors (not just absent files); nothing was saved for the year."""
 
 
-def fetch_with_retry(dates, source, slices, attempts=CHUNK_ATTEMPTS, pause=None):
+def fetch_with_retry(dates, source, slices, attempts=CHUNK_ATTEMPTS, pause=None, only=False):
     """fetch_wind with a few retries on exceptions. Returns (result, failed): result None with
-    failed False means the files are absent from the archive; failed True means errors (network)."""
+    failed False means the files are absent from the archive; failed True means errors (network).
+
+    Attempts start at `source` and move to the next of CHUNK_MIRRORS, so a mirror that keeps
+    failing is not the only one asked. With ``only`` just `source` is searched, with no fallback.
+    """
     pause = RETRY_PAUSE_S if pause is None else pause
+    errored = False
     for i in range(attempts):
+        if only:
+            first, kwargs = source, {"priority": [source]}
+        else:
+            first = CHUNK_MIRRORS[(CHUNK_MIRRORS.index(source) + i) % len(CHUNK_MIRRORS)]
+            kwargs = clim.source_kwargs(first)
         try:
-            return fetch_wind(dates, source, slices), False
+            res = fetch_wind(dates, slices, **kwargs)
+            # after an error, "no files" from another mirror does not show that they are absent
+            return res, res is None and errored
         except Exception as e:
-            logger.error(f"fetch {len(dates)} hours from {source} failed (try {i + 1}/{attempts}): {e}")
+            errored = True
+            logger.error(f"fetch {len(dates)} hours, {first} first, failed (try {i + 1}/{attempts}): {e}")
             if i + 1 < attempts:
                 time.sleep(pause[min(i, len(pause) - 1)])
     return None, True
@@ -70,7 +89,7 @@ def check_memory(limit_gb, where):
 
 def _read_cropped(H, slices):
     """Decode one hour's u/v and keep only each venue's box; returns (valid_time, {key: (u, v)})."""
-    ds = H.xarray(clim.SEARCH_WIND)
+    ds = H.xarray(clim.SEARCH_WIND, overwrite=True)    # never reuse a partly downloaded file
     ds = ds[0] if isinstance(ds, list) else ds
     vt = pd.Timestamp((ds["valid_time"] if "valid_time" in ds.coords else ds["time"]).values.item())
     u = ds["u10"] if "u10" in ds else ds["UGRD"]
@@ -82,17 +101,18 @@ def _read_cropped(H, slices):
                 for key, (ys, xs) in slices.items()}
 
 
-def fetch_wind(dates, source, slices, max_threads=50):
+def fetch_wind(dates, slices, priority=None, max_threads=50):
     """Fetch u/v for `dates` (list of Timestamps), cropped per venue as soon as each file is decoded.
 
     ``slices`` maps venue key -> (y slice, x slice). Returns (valid_times, {key: (u, v)}) with
     u/v shaped (n, ny, nx) and times ascending, or None if no file exists. Cropping per file
-    avoids ever holding a full-CONUS stack of the whole chunk.
+    avoids ever holding a full-CONUS stack of the whole chunk. ``priority`` is the list of
+    mirrors to search, in order; None searches them all in Herbie's order (AWS first).
     """
     from concurrent.futures import ThreadPoolExecutor
     from herbie import FastHerbie
-    FH = FastHerbie(dates, model="hrrr", product="sfc", fxx=[0], source=source,
-                    max_threads=max_threads)
+    kwargs = {} if priority is None else {"priority": priority}
+    FH = FastHerbie(dates, model="hrrr", product="sfc", fxx=[0], max_threads=max_threads, **kwargs)
     files = FH.file_exists
     if not files:
         return None
@@ -121,8 +141,8 @@ def build_cache(out_dir, venues, years, tag, start, end, start_hour=0, end_hour=
     end_dt = datetime.strptime(f"2000-{end}", "%Y-%m-%d").replace(hour=23)
 
     # Static grid + land mask from one reference file
-    ref = Herbie(f"{years[-1]}-{start} 16:00", model="hrrr", product="sfc", fxx=0,
-                 source="aws").xarray(":LAND:surface:")
+    ref = Herbie(f"{years[-1]}-{start} 16:00", model="hrrr", product="sfc",
+                 fxx=0).xarray(":LAND:surface:", overwrite=True)
     ref = ref[0] if isinstance(ref, list) else ref
     lat2d = ref["latitude"].values
     lon2d = clim.normalize_lon(ref["longitude"].values)
@@ -197,9 +217,10 @@ def build_cache(out_dir, venues, years, tag, start, end, start_hour=0, end_hour=
         miss = [t for t in dr if t not in got]
         # Retry missing timestamps one by one on alternate sources
         for t in list(miss):
-            for src in ("aws", "google", "azure"):
-                res, failed = fetch_with_retry([t], src, slices, attempts=1)
-                net_errors += failed
+            errored = False
+            for src in HOUR_MIRRORS:
+                res, failed = fetch_with_retry([t], src, slices, attempts=1, only=True)
+                errored |= failed
                 if res is not None:
                     keep(*res)
                     got |= set(res[0])
@@ -207,6 +228,8 @@ def build_cache(out_dir, venues, years, tag, start, end, start_hour=0, end_hour=
                     logger.info(f"year {year}: recovered {t} from {src}")
                     del res
                     break
+            if t in miss:           # an error counts only if no other mirror supplied the hour
+                net_errors += errored
             gc.collect()
             check_memory(max_rss_gb, f"year {year} retry {t}")
         if net_errors:
@@ -256,8 +279,8 @@ def fetch_land_mask(out_dir, key, lat, lon, year=2024):
     if path.exists():
         return dict(np.load(path))
     from herbie import Herbie
-    ref = Herbie(f"{year}-09-10 16:00", model="hrrr", product="sfc", fxx=0,
-                 source="aws").xarray(":LAND:surface:")
+    ref = Herbie(f"{year}-09-10 16:00", model="hrrr", product="sfc",
+                 fxx=0).xarray(":LAND:surface:", overwrite=True)
     ref = ref[0] if isinstance(ref, list) else ref
     lat2d = ref["latitude"].values
     lon2d = clim.normalize_lon(ref["longitude"].values)
@@ -270,7 +293,11 @@ def fetch_land_mask(out_dir, key, lat, lon, year=2024):
 
 
 def box_series(cache, lat_c, lon_c, radius_nm, water_only=True, nearest_only=False):
-    """Mean u/v over water cells within radius of (lat_c, lon_c); returns DataFrame."""
+    """Mean wind over water cells within radius of (lat_c, lon_c).
+
+    Returns (DataFrame of time, spd_kt, dir, number of cells). ``dir`` is the direction the wind
+    blows from, in degrees true.
+    """
     lat, lon, land = cache["lat"], cache["lon"], cache["land"]
     dy = (lat - lat_c) * 60.0
     dx = (lon - lon_c) * 60.0 * math.cos(math.radians(lat_c))
@@ -284,8 +311,8 @@ def box_series(cache, lat_c, lon_c, radius_nm, water_only=True, nearest_only=Fal
     n = int(sel.sum())
     if n == 0:
         return None, 0
-    u = cache["u"][:, sel].mean(axis=1)
-    v = cache["v"][:, sel].mean(axis=1)
+    u, v = clim.to_earth_relative(cache["u"][:, sel], cache["v"][:, sel], lon[sel])
+    u, v = u.mean(axis=1), v.mean(axis=1)
     spd = np.hypot(u, v) * KT
     return pd.DataFrame({"time": cache["time"], "spd_kt": spd,
                          "dir": (np.degrees(np.arctan2(-u, -v))) % 360}), n

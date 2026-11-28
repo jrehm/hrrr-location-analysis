@@ -483,7 +483,7 @@ def build():
         f'<div class="fig">{img("summary_gtyc_sep.png", "GTYC September wind rose, speed distribution and statistics")}'
         f'<p class="cap"><b>GTYC, Sept 8–14.</b> Wind rose (direction wind blows <i>from</i>), speed mix and statistics for racing hours, 2015–2025. Light air is the main shortfall, and HRRR shows essentially no hours at 20 kt or more.</p></div>'
         f'<div class="fig">{img("summary_hyc_sep.png", "HYC September wind rose, speed distribution and statistics")}'
-        f'<p class="cap"><b>HYC, Sept 8–14.</b> Flow is mostly from the north through north-east and from the south-west to west; about three racing hours in four fall in the 5–20 kt sweet spot, and almost none reach 20 kt.</p></div>'
+        f'<p class="cap"><b>HYC, Sept 8–14.</b> Flow is mostly from the north-east (NNE to ENE) and from the south-west to west; about three racing hours in four fall in the 5–20 kt sweet spot, and almost none reach 20 kt.</p></div>'
         f'<div class="fig">{img("summary_hyc_jun.png", "HYC June wind rose, speed distribution and statistics")}'
         f'<p class="cap"><b>HYC, June 14–21.</b> Similar to September in speed mix, with a slightly heavier tail (maximum 26.5 kt).</p></div>')
 
@@ -544,6 +544,7 @@ def build():
  ["GTYC", "44.7803 N, 85.6385 W", "Bearing 20°, 3 nm offshore (racing circle roughly midway to Power Island)", "44.8273 N, 85.6144 W", "11"],
  ["HYC", "43.9448 N, 83.2786 W", "Bearing 330°, 2 nm offshore", "43.9737 N, 83.3018 W", "19"]], "text")}
 <p class="small"><b>Correction, 20 Oct 2026:</b> the first run measured GTYC’s bearing and distance from a club position that was about 1.9 nm too far south. The sample point moved north by the same amount and every GTYC figure was recomputed from the same cached data. HYC’s position was already correct (within 10 m). Conclusions are unchanged; GTYC’s mean rose 0.1 kt (6.3 to 6.4).</p>
+<p class="small"><b>Correction, 28 Nov 2026:</b> HRRR gives wind relative to its model grid, and earlier versions computed directions without turning them to true north, so they read about 7° (GTYC) and 9° (HYC) low. Wind roses, dominant directions and direction errors were recomputed from the same cached data. Speed results are essentially unchanged and so are the conclusions.</p>
 <p><b>Speed bins:</b> &lt; 5 kt light, 5–20 kt sweet spot, ≥ 20 kt heavy. <b>Usable day:</b> at least 3 consecutive racing hours at 5 kt or more (no upper limit). Usable-day intervals are 95% year-resampling intervals on the retrieved or adjusted series; they do not include uncertainty in the bias fit.</p>
 </section>
 
@@ -551,7 +552,7 @@ def build():
 <h2>Results: HRRR as retrieved</h2>
 <p class="lede">Core windows, racing hours. Intervals in brackets are 95% year-resampling confidence intervals.</p>
 {results_table()}
-<p>Wind direction is highly variable at both venues (steadiness R about 0.1–0.2). North is the most common quadrant in every window (37–40% of racing hours); HYC in September shows more westerly flow (29%).</p>
+<p>Wind direction is highly variable at both venues (steadiness R about 0.1–0.2). North is the most common quadrant in every window (33–34% of racing hours), although in September at HYC westerly flow is about as frequent (33%).</p>
 
 {figs_summary}
 
@@ -594,7 +595,7 @@ def build():
 {val2}
 <div class="fig">{img("validation_scatter.png", "Scatter of HRRR wind against buoy wind for GTYC and HYC racing hours")}
 <p class="cap"><b>HRRR vs buoy, racing hours.</b> Dashed line is 1:1. HYC clusters close to the line; GTYC sits below it, and HRRR rarely produces the strong-wind events the buoy records.</p></div>
-<div class="callout"><p><b>Reading.</b> HRRR gets the <i>timing</i> of wind changes right (HYC especially) but runs low, over-represents light air, and almost never produces heavy air. Directions are rotated by 10–15° on average. GTYC’s weaker correlation is consistent with a narrow bay that a 3 km grid represents with only a few water cells.</p></div>
+<div class="callout"><p><b>Reading.</b> HRRR gets the <i>timing</i> of wind changes right (HYC especially) but runs low, over-represents light air, and almost never produces heavy air. HRRR wind direction averages about 9° counter-clockwise of the buoy at GTYC and within 2° of it at HYC. GTYC’s weaker correlation is consistent with a narrow bay that a 3 km grid represents with only a few water cells.</p></div>
 </section>
 
 <section id="adjusted">

@@ -11,6 +11,20 @@
 
 ---
 
+## Revision, 28 Nov 2026: wind directions corrected
+
+HRRR U/V are relative to the model's Lambert grid, and every earlier version computed direction from them directly. Directions are now rotated to true north (about +7.4° at the GTYC sample point, +8.8° at HYC; `climatology.to_earth_relative`). The caches are unchanged (they hold the grid-relative values; `box_series` rotates on read). CSVs, figures and the HTML report were regenerated. The published artifact, the PowerPoint slide in `slides/` and `outputs/usable_days_5kt.csv` were **not** rebuilt.
+
+| Core window, racing hours | Dominant direction before → after | Direction bias against the buoy before → after |
+|---|---|---|
+| GTYC Sept | 23° → 30° | −15° → −9° |
+| HYC Sept | 313° → 322° | −10° → −2° |
+| HYC June | 352° → 1° | (same buoy as Sept) |
+
+Bias figures are for the 2 nm water box. The −9° left at GTYC is not explained by the rotation. Speeds move by under 0.003 kt (cells are rotated before averaging); in the 3-year sensitivity subset two shares move by under 0.7 points. Conclusions are unchanged.
+
+---
+
 ## 0. Revision, 20 Oct 2026 (read this first)
 
 The user checked both clubs on Google Maps satellite view and found the GTYC preset coordinate was wrong: **GTYC is 44.78034, −85.63852** (preset had 44.7481, −85.6358, about 1.9 nm south). HYC was confirmed at **43.94475, −83.27861** (preset 43.9448, −83.2787 was already right to within 10 m). The sample points are projected from the club by bearing and distance, so the GTYC point moved from 44.7951, −85.6117 to **44.8273, −85.6144**. Presets in v1.2 were corrected; GTYC was recomputed from the existing caches (no re-download: both points sit inside the ±18 nm box). Buoy validation was unaffected because it samples HRRR at the buoy, not the club.

@@ -15,7 +15,7 @@ def summary_figure(study, venue, season, race):
     y0, y1 = min(study.years), max(study.years)
     title = (f"{study.venues[venue].name}\n{config.dates_label(study.window(venue, season).core)}, "
              f"{y0}-{y1}, {study.race_label} (n={len(race)})")
-    return clim.make_summary_figure(df, st, title, None, source_label="HRRR F00 via AWS")
+    return clim.make_summary_figure(df, st, title, None, source_label="NOAA HRRR F00")
 
 
 def diurnal_figure(study, diurnal):

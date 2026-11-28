@@ -7,7 +7,21 @@ files, MINOR for new features, PATCH for fixes. The version lives in one place,
 `__version__` in `src/hrrr_wind/__init__.py`; the web app shows it in the footer and `/api/health`.
 
 ## [Unreleased]
+### Fixed
+- Wind directions were computed from HRRR's grid-relative U/V, not true north. They read about 7-9 degrees low at
+  the preset venues and were off by up to about 16 degrees on the coasts (low in the east, high in the west). They
+  are now rotated to true north, in the studies and the single-club CLI
+  (including its `u10`/`v10` columns). Wind roses, dominant directions and buoy direction errors change; speeds are
+  essentially unchanged. Cached downloads stay valid. Results computed earlier are flagged as out of date: use
+  **Update results** (no download needed). The GTYC/HYC reference study was regenerated.
+- The mirror choice was passed to Herbie as `source=`, which it ignores. `--source` now works, and the retries try
+  different mirrors. An hour that one mirror fails to deliver but another supplies no longer discards the whole year.
+- Downloads always fetch a fresh copy, so a partly downloaded file is not reused on retry.
+- The summary figure's "Data source" row names the mirrors the data actually came from.
+
 ### Changed
+- `--source azure` was removed: it never had any effect, and Herbie's Azure lookup is rate limited and fails for
+  batches of files. Azure is still tried for single missing hours.
 - The speed bar above each wind rose splits the 5-20 kt share into 5-10 and 10-20 kt. "Usable days" still counts 5-20 kt.
 - New studies default to racing 11 AM-4 PM local (was 10 AM-4 PM).
 - The web app's default port is now 8123 (was 8000, which clashed with other local apps); the Dockerfile and README follow. `--port` still overrides it.

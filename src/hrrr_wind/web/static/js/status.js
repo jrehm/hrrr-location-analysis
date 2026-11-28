@@ -11,7 +11,7 @@ export function describe(meta) {
     case "no_data": return { tone: "warn", text: `No wind data yet. Download needed: ${miss}.`, action: "Download and analyze" };
     case "partial": return { tone: "warn", text: `Some data is missing: ${miss}.`, action: "Download the rest and analyze" };
     case "no_results": return { tone: "warn", text: "Wind data is on disk but not analyzed yet.", action: "Analyze" };
-    case "stale": return { tone: "warn", text: "The study changed since the last analysis, so the results are out of date.", action: "Update results" };
+    case "stale": return { tone: "warn", text: "The study or the analysis method changed since the last analysis, so the results are out of date.", action: "Update results" };
     case "running": return { tone: "", text: "Working…", action: null };
     default: return { tone: "ok", text: "Up to date: data downloaded and results current.", action: null };
   }

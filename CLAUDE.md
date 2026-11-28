@@ -21,6 +21,8 @@ The new study / add venue flow is implemented (`config.validate_definition`/`wri
 Also built (all under `[Unreleased]` in CHANGELOG, v2.0.0 not yet bumped): buoy validation setup from the Validation tab (`ndbc.py`, `buoy` job, `config.buoy_caches`), Files-tab cleanup of unused caches/buoy data, whole-study delete via `studies/.trash/` (`trash.py`), theme toggle, default port 8123. Open items are in `docs/TODO.md`.
 
 ## Rules learned the hard way
+- HRRR U/V are grid-relative. Caches store them unrotated: get wind through `cache.box_series` (or `climatology.to_earth_relative`), never `arctan2` on the raw arrays.
+- Herbie ignores `source=`; choose mirrors with `priority` (`climatology.source_kwargs`). Pass `overwrite=True` to `xarray()` or a partial file is reused. Never put Azure ahead of other mirrors or use it for batches (rate-limited signing, errors stop the search).
 - Long extractions: copy numpy slices (`np.array(..., copy=True)`), checkpoint per year, cap RSS (`--max-rss-gb`), and watch memory, not just logs.
 - Bearing/distance sample points are projected FROM the club coordinate: confirm club coordinates (satellite view) before any run.
 - Do not push without asking; the remote is public.

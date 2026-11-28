@@ -400,15 +400,16 @@ def test_rename_rejects_hostile_names(api):
     assert r.status_code == 200 and r.json()["name"] == 'Q"uote [x]' and r.json()["id"] == "demo"
 
 
-def test_rename_does_not_stale_results_that_predate_fingerprints(api):
+def test_results_without_a_state_record_stay_stale_after_a_rename(api):
     c, root = api
     study = study_with_data(c, root)
     from hrrr_wind import venue_analysis as va
     va.main(["--study", str(root / "demo" / "study.toml"), "run"])
-    (study.out_dir / "analysis_state.json").unlink()              # results from before fingerprints existed
     assert c.get("/api/studies/demo").json()["status"]["state"] == "ready"
+    (study.out_dir / "analysis_state.json").unlink()              # results from before wind directions were corrected
+    assert c.get("/api/studies/demo").json()["status"]["state"] == "stale"
     c.patch("/api/studies/demo", json={"name": "Renamed"})
-    assert c.get("/api/studies/demo").json()["status"]["state"] == "ready"
+    assert c.get("/api/studies/demo").json()["status"]["state"] == "stale"
 
 
 def test_derive_season_and_dates_label():

@@ -191,18 +191,21 @@ def test_buoy_job_builds_the_buoy_command(api, monkeypatch):
     assert cmds[0][-3:] == ["buoy", "--venue", "abc"]
 
 
-def test_results_made_before_buoys_were_added_stay_current(api):
+def test_results_without_the_wind_frame_are_out_of_date(api):
     c, root = api
     s0 = appmod.get_study("demo")
-    old = s0.fingerprint(buoys=[])                       # what older code stored for a study without buoys
     out = root / "demo" / "outputs"
     out.mkdir(exist_ok=True)
-    (out / "summary_stats.csv").write_text("pct_5_20\n")
-    (out / "analysis_state.json").write_text('{"fingerprint": "%s"}' % old)
-    assert not appmod.is_stale("demo", s0, out / "summary_stats.csv")
+    summary, state = out / "summary_stats.csv", out / "analysis_state.json"
+    summary.write_text("pct_5_20\n")
+    assert appmod.is_stale(s0, summary)                            # no record of how they were computed
+    state.write_text('{"fingerprint": "%s"}' % s0.fingerprint())   # computed with grid-relative directions
+    assert appmod.is_stale(s0, summary)
+    state.write_text('{"fingerprint": "%s", "wind_frame": "earth"}' % s0.fingerprint())
+    assert not appmod.is_stale(s0, summary)
     s1 = load_study(root / "demo" / "study.toml")
     s1.buoys["abc"] = Buoy("abc", "45020", 43.6, -82.0, 2.4, "d", "p", ("t",))
-    assert not appmod.is_stale("demo", s1, out / "summary_stats.csv")
+    assert not appmod.is_stale(s1, summary)                        # buoys only affect validation
 
 
 def test_anemometer_endpoint_page_known_default_and_read_only(api, monkeypatch):
