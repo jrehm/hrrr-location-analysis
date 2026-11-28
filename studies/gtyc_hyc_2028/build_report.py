@@ -32,6 +32,7 @@ BAND = pd.read_csv(OUT / "sensitivity_band.csv")
 VALID = pd.read_csv(OUT / "validation_metrics.csv")
 ADJ = pd.read_csv(OUT / "bias_adjusted_summary.csv")
 QUALITY = pd.read_csv(OUT / "data_quality.csv")
+UD5 = pd.read_csv(OUT / "usable_days_5kt.csv")   # usable day = >=3 consecutive racing hours at >=5 kt
 MISS_SEP = json.load(open(OUT / "missing_sep_2015_2025.json"))
 MISS_JUN = json.load(open(OUT / "missing_jun_2015_2025.json"))
 
@@ -198,6 +199,11 @@ def chart_mix():
 
 
 # ---------------------------------------------------------------- tables
+def ud5_cell(v, s, version):
+    r = UD5[(UD5.venue == v) & (UD5.season == s) & (UD5.version == version)].iloc[0]
+    return f"<b>{r['usable_day_pct_5kt']:.0f}%</b> <small>({r['ci_lo']:.0f}–{r['ci_hi']:.0f})</small>"
+
+
 def results_table():
     def cell(v, s, key, d=1, with_ci=True):
         r = core[(v, s)]
@@ -217,7 +223,7 @@ def results_table():
         ["&lt; 5 kt"] + [f"<b>{core[k]['pct_lt5']:.0f}%</b> <small>({ci(core[k], 'pct_lt5', 0)})</small>" for k in keys],
         ["5–20 kt"] + [f"<b>{core[k]['pct_5_20']:.0f}%</b> <small>({ci(core[k], 'pct_5_20', 0)})</small>" for k in keys],
         ["≥ 20 kt"] + [ge(*k) for k in keys],
-        ["Usable days (≥3 h in 5–20 kt)"] + [f"<b>{core[k]['usable_day_pct']:.0f}%</b> <small>({ci(core[k], 'usable_day', 0)})</small>" for k in keys],
+        ["Usable days (≥3 h at ≥5 kt)"] + [ud5_cell(*k, "HRRR raw") for k in keys],
         ["Direction steadiness R"] + [f"{core[k]['R']:.2f}" for k in keys],
     ]
     return table(["Racing hours, HRRR as retrieved"] + [l for _, _, l in SERIES], rows, "num")
@@ -321,8 +327,9 @@ def adjusted_table():
             name = "HRRR as retrieved" if ver == "HRRR raw" else "Bias-adjusted (quantile mapping)"
             rows.append([label if ver == "HRRR raw" else "", name, f"{r['mean']:.1f}",
                          f"{r['pct_lt5']:.0f}%", f"{r['pct_5_20']:.0f}%", f"{r['pct_ge20']:.1f}%",
+                         ud5_cell(v, s, "HRRR raw" if ver == "HRRR raw" else "quantile-mapped"),
                          "" if ver == "HRRR raw" else f"{int(r['n_fit_pairs'])}"])
-    return table(["Window", "Version", "Mean kt", "&lt; 5 kt", "5–20 kt", "≥ 20 kt", "Fit pairs"], rows, "num l2")
+    return table(["Window", "Version", "Mean kt", "&lt; 5 kt", "5–20 kt", "≥ 20 kt", "Usable days (5 kt+)", "Fit pairs"], rows, "num l2")
 
 
 def quality_tables():
@@ -442,6 +449,7 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--grid);color:v
 @media print{
   body{background:#fff}.wrap{max-width:none;padding:0}nav.toc,#tip{display:none}
   .fig,.tile,.tablewrap{break-inside:avoid}h2{break-after:avoid}
+  .tablewrap{overflow:visible}.tablewrap table{font-size:.82em;width:100%}th,td{padding-left:6px;padding-right:6px}
 }
 """
 
@@ -536,7 +544,7 @@ def build():
  ["GTYC", "44.7803 N, 85.6385 W", "Bearing 20°, 3 nm offshore (racing circle roughly midway to Power Island)", "44.8273 N, 85.6144 W", "11"],
  ["HYC", "43.9448 N, 83.2786 W", "Bearing 330°, 2 nm offshore", "43.9737 N, 83.3018 W", "19"]], "text")}
 <p class="small"><b>Correction, 20 Oct 2026:</b> the first run measured GTYC’s bearing and distance from a club position that was about 1.9 nm too far south. The sample point moved north by the same amount and every GTYC figure was recomputed from the same cached data. HYC’s position was already correct (within 10 m). Conclusions are unchanged; GTYC’s mean rose 0.1 kt (6.3 to 6.4).</p>
-<p><b>Speed bins:</b> &lt; 5 kt light, 5–20 kt sweet spot, ≥ 20 kt heavy. <b>Usable day:</b> at least 3 consecutive racing hours in 5–20 kt.</p>
+<p><b>Speed bins:</b> &lt; 5 kt light, 5–20 kt sweet spot, ≥ 20 kt heavy. <b>Usable day:</b> at least 3 consecutive racing hours at 5 kt or more (no upper limit). Usable-day intervals are 95% year-resampling intervals on the retrieved or adjusted series; they do not include uncertainty in the bias fit.</p>
 </section>
 
 <section id="results">
@@ -595,6 +603,7 @@ def build():
 <div class="fig">{chart_mix()}
 <p class="cap"><b>Share of racing hours by wind-speed bin.</b> The ranking of venues does not change, but the adjusted figures shift hours out of light air and into the 5–20 kt range.</p></div>
 {adjusted_table()}
+<p>Bias adjustment raises the share of usable days most at GTYC ({UD5[(UD5.venue=="gtyc")&(UD5.version=="HRRR raw")].usable_day_pct_5kt.iloc[0]:.0f}% to {UD5[(UD5.venue=="gtyc")&(UD5.version!="HRRR raw")].usable_day_pct_5kt.iloc[0]:.0f}%), where many marginal days sit just under the 3-hour threshold. At HYC the change is smaller (September {UD5[(UD5.venue=="hyc")&(UD5.season=="sep")&(UD5.version=="HRRR raw")].usable_day_pct_5kt.iloc[0]:.0f}% to {UD5[(UD5.venue=="hyc")&(UD5.season=="sep")&(UD5.version!="HRRR raw")].usable_day_pct_5kt.iloc[0]:.0f}%), so the HYC–GTYC gap in usable days narrows once the adjustment is applied and the intervals overlap.</p>
 <h3>How much to trust the adjustment</h3>
 <ul>
 <li><b>GTYC (moderate confidence).</b> The buoy is about 2 nm south of the sample point, in the same bay. The adjusted mean stayed between 8.0 and 8.35 kt across five fitting choices (quantile mapping on Sept only, Aug–Oct, or Sept+Oct, and two linear scalings). A cross-check fitted on one year and tested on the others predicted 8.28 vs an observed 8.39 kt (fit 2016) and 9.29 vs 8.65 kt (fit 2018). The figures above use the Sept-only fit.</li>
