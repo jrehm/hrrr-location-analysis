@@ -1,5 +1,6 @@
 import sys
 import types
+from pathlib import Path
 from datetime import datetime
 
 import numpy as np
@@ -79,8 +80,9 @@ def test_source_is_selected_with_priority():
     assert clim.source_kwargs("nomads") == {"priority": ["nomads", "aws", "google"]}
 
 
+@pytest.mark.parametrize("save_dir", [None, "~/hrrr-downloads"])
 @pytest.mark.parametrize("model", ["hrrr", "gfs"])
-def test_extract_point_series_direction_and_source(monkeypatch, model):
+def test_extract_point_series_direction_and_source(monkeypatch, model, save_dir):
     xr = pytest.importorskip("xarray")
     seen = {}
     times = pd.date_range("2024-09-08", periods=2, freq="1h")
@@ -110,10 +112,14 @@ def test_extract_point_series_direction_and_source(monkeypatch, model):
     monkeypatch.setitem(sys.modules, "herbie",
                         types.SimpleNamespace(Herbie=FakeHerbie, FastHerbie=FakeFastHerbie))
     df, report = clim.extract_point_series(times, {"sample_lat": 44.0, "sample_lon": -85.0}, 4.0, model,
-                                           "google", False, 2, 0, None)
+                                           "google", False, 2, 0, save_dir)
     expected = clim.grid_rotation_deg(-85.0) if model == "hrrr" else 0.0     # GFS is already earth-relative
     assert np.allclose(df["wind_dir_from"], expected) and np.allclose(df["wind_speed_ms"], 5.0)
     for kwargs in (seen["mask"], seen["batch"]):
         assert kwargs["priority"][0] == "google" and "source" not in kwargs
+        if save_dir:
+            assert kwargs["save_dir"] == Path(save_dir).expanduser()
+        else:                                                      # leave Herbie's configured directory alone
+            assert "save_dir" not in kwargs
     assert seen["read"]["overwrite"] is True
     assert report["sources"] == ["aws", "google"]

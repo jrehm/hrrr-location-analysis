@@ -250,6 +250,14 @@ def source_kwargs(source):
     return {"priority": [source] + [s for s in ("aws", "google", "nomads") if s != source]}
 
 
+def herbie_kwargs(source, save_dir=None):
+    """Herbie arguments for the mirror order and, when given, the download directory."""
+    kwargs = source_kwargs(source)
+    if save_dir:
+        kwargs["save_dir"] = Path(save_dir).expanduser()
+    return kwargs
+
+
 def build_water_box_mask(ref_ds, bbox, land_da=None):
     """
     Boolean (y, x) mask: True where a grid cell is inside `bbox`
@@ -264,13 +272,13 @@ def build_water_box_mask(ref_ds, bbox, land_da=None):
     return in_box
 
 
-def load_water_mask_inputs(ref_time, model, source, bbox):
+def load_water_mask_inputs(ref_time, model, source, bbox, save_dir=None):
     """
     Fetch the LAND field for one reference time and return (mask, n_box, n_water).
     n_box counts all cells in the bbox, n_water counts the cells kept.
     """
     from herbie import Herbie     # optional dependency (pip install ".[download]")
-    H = Herbie(ref_time, model=model, product="sfc", fxx=0, **source_kwargs(source))
+    H = Herbie(ref_time, model=model, product="sfc", fxx=0, **herbie_kwargs(source, save_dir))
     ds = H.xarray(":LAND:surface:", overwrite=True)    # never reuse a partly downloaded file
     ds = ds[0] if isinstance(ds, list) else ds
     land_name = "lsm" if "lsm" in ds else "landn" if "landn" in ds else list(ds.data_vars)[0]
@@ -302,7 +310,7 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
 
     # Water mask built once from the first timestamp (grid is static)
     try:
-        mask, n_box, n_water = load_water_mask_inputs(date_range[0], model, source, bbox)
+        mask, n_box, n_water = load_water_mask_inputs(date_range[0], model, source, bbox, save_dir)
     except Exception as e:
         logger.error(f"Could not build water mask ({e}); aborting this range")
         report["missing"] = [t.isoformat() for t in date_range]
@@ -337,7 +345,7 @@ def extract_point_series(date_range, point_info, radius_nm, model, source,
                 product="sfc",
                 fxx=[0],
                 max_threads=max_threads,
-                **source_kwargs(source)
+                **herbie_kwargs(source, save_dir)
             )
 
             existing = FH.file_exists
@@ -743,7 +751,8 @@ def main():
     parser.add_argument("--max-threads", type=int, default=50, help="Max download threads")
     parser.add_argument("--batch-size", type=int, default=168,
                         help="Hours per batch (0=all at once)")
-    parser.add_argument("--save-dir", default=None, help="Directory for Herbie cache")
+    parser.add_argument("--save-dir", default=None,
+                        help="Directory to download into (default: Herbie's configured directory)")
 
     parser.add_argument("--output-dir", default="./output",
                         help="Directory for output plot and CSV")
