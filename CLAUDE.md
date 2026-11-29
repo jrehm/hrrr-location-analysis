@@ -18,7 +18,7 @@ Semantic versioning. `__version__` in `src/hrrr_wind/__init__.py` is the only pl
 
 ## Where we are
 The new study / add venue flow is implemented (`config.validate_definition`/`write_study`, `POST /api/studies`, `POST /api/studies/{id}/venues`, `run_study` job, `web/static/js/page_new.js`); see README. `docs/HANDOFF_new_study_flow.md` is the original brief.
-Also built (released in 2.0.0 and 2.1.0, see CHANGELOG): buoy validation setup from the Validation tab (`ndbc.py`, `buoy` job, `config.buoy_caches`), Files-tab cleanup of unused caches/buoy data, whole-study delete via `studies/.trash/` (`trash.py`), theme toggle, default port 8123. Open items are in `docs/TODO.md`.
+Also built (released in 2.0.0 and 2.1.0, see CHANGELOG): buoy validation setup from the Validation tab (`ndbc.py`, `buoy` job, `config.buoy_caches`), Files-tab cleanup of unused caches/buoy data, whole-study delete via `studies/.trash/` (`trash.py`), theme toggle, default port 8123. Open items are GitHub issues (run `gh issue list`); there is no to-do file, so file new ones there and close them from pull requests with "Closes #n".
 
 ## Rules learned the hard way
 - HRRR U/V are grid-relative. Caches store them unrotated: get wind through `cache.box_series` (or `climatology.to_earth_relative`), never `arctan2` on the raw arrays.
