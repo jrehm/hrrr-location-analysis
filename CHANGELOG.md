@@ -6,18 +6,22 @@ All notable changes to this project are recorded here. The format follows
 files, MINOR for new features, PATCH for fixes. The version lives in one place,
 `__version__` in `src/hrrr_wind/__init__.py`; the web app shows it in the footer and `/api/health`.
 
-## [Unreleased]
+## [2.1.0] - 2026-11-29
 ### Fixed
 - Wind directions were computed from HRRR's grid-relative U/V, not true north. They read about 7-9 degrees low at
   the preset venues and were off by up to about 16 degrees on the coasts (low in the east, high in the west). They
   are now rotated to true north, in the studies and the single-club CLI
   (including its `u10`/`v10` columns). Wind roses, dominant directions and buoy direction errors change; speeds are
   essentially unchanged. Cached downloads stay valid. Results computed earlier are flagged as out of date: use
-  **Update results** (no download needed). The GTYC/HYC reference study was regenerated.
+  **Update results** (no download needed). All three bundled studies were recomputed.
 - The mirror choice was passed to Herbie as `source=`, which it ignores. `--source` now works, and the retries try
   different mirrors. An hour that one mirror fails to deliver but another supplies no longer discards the whole year.
 - Downloads always fetch a fresh copy, so a partly downloaded file is not reused on retry.
 - The summary figure's "Data source" row names the mirrors the data actually came from.
+- `--save-dir` in the single-club CLI was accepted but ignored; downloads now go to that directory.
+- Web app: map zoom buttons no longer draw over the fixed header when the page scrolls.
+- GTYC/HYC study: the HYC slide was rebuilt (corrected directions, 5-20 kt bins) and the wind-quadrant shares in the
+  written report, which still showed the old directions, were corrected.
 
 ### Changed
 - `--source azure` was removed: it never had any effect, and Herbie's Azure lookup is rate limited and fails for

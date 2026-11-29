@@ -60,7 +60,7 @@ Intervals are 95% year-resampling CIs.
 | **5–15 kt** | 62% (54–72) | 65% (56–73) | 65% (59–71) |
 | **≥ 15 kt** | **0.6%** (0–1.5) | **9.8%** (5.0–15.4) | **10.7%** (5.5–16.1) |
 | Usable days (≥3 h in 5–15 kt) | 67% (57–79) | 77% (63–90) | 73% (65–82) |
-| Wind from N / E / S / W quadrant | 37 / 18 / 28 / 17% | 39 / 11 / 22 / 29% | 40 / 14 / 27 / 19% |
+| Wind from N / E / S / W quadrant | 34 / 21 / 26 / 18% | 33 / 18 / 16 / 33% | 34 / 21 / 21 / 25% |
 | Direction steadiness R (0 = variable) | 0.11 | 0.21 | 0.14 |
 
 Wind direction is highly variable at both venues (R ≈ 0.1–0.2). The most common quadrant is north (33–34%) in every window, although in September at HYC westerly flow is about as frequent (33%).
